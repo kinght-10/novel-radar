@@ -767,8 +767,8 @@
                 .join("")}
             </div>
             <div class="pitch-actions">
-              <button class="btn btn-secondary btn-sm" data-fixed-idx="${i}">固定Prompt</button>
-              <button class="btn btn-secondary btn-sm" data-copy-prompt="${esc(p.prompt)}">复制 AI 大纲创作 Prompt</button>
+              <button class="btn btn-secondary btn-sm" data-fixed-idx="${i}">复制固定AI 大纲Prompt</button>
+              <button class="btn btn-secondary btn-sm" data-copy-prompt="${esc(p.prompt)}">复制动态AI 大纲Prompt</button>
             </div>
           </article>
         `
