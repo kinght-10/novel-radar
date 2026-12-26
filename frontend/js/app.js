@@ -157,6 +157,12 @@
     toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 2800);
   }
 
+  function buildFixedPrompt(p) {
+    const tags = ((state.payload?.insights?.trope_radar) || []).slice(0, 5).map((t) => t.tag).join("、");
+    const bench = (p.benchmarks || []).slice(0, 3).map((b) => `《${b.title}》`).join("、");
+    return `请作为资深男频网文主编，基于今日实时榜风向（热门标签：${tags}）与对标热书${bench}，围绕选题《${p.title}》（目标平台：${p.target_platform}，融合公式：${p.formula}），输出：1）高转化书名3个与150字爆款简介；2）主角人设与金手指三级成长规则；3）黄金前三章逐章细纲（含章末断章钩子）；4）前10万字核心爽点节奏表。`;
+  }
+
   async function copyText(text, okMsg = "已复制到剪贴板") {
     try {
       await navigator.clipboard.writeText(text);
@@ -731,7 +737,7 @@
 
     els.pitchesGrid.innerHTML = (ins.ai_pitches || [])
       .map(
-        (p) => `
+        (p, i) => `
           <article class="pitch-card">
             <div class="pitch-card-top">
               <span class="pitch-plat">${esc(p.target_platform)}</span>
@@ -761,6 +767,7 @@
                 .join("")}
             </div>
             <div class="pitch-actions">
+              <button class="btn btn-secondary btn-sm" data-fixed-idx="${i}">固定Prompt</button>
               <button class="btn btn-secondary btn-sm" data-copy-prompt="${esc(p.prompt)}">复制 AI 大纲创作 Prompt</button>
             </div>
           </article>
@@ -1201,6 +1208,13 @@
         return;
       }
       renderPitchView();
+      return;
+    }
+
+    const fixedBtn = e.target.closest("[data-fixed-idx]");
+    if (fixedBtn) {
+      const p = (state.payload?.insights?.ai_pitches || [])[Number(fixedBtn.dataset.fixedIdx)];
+      if (p) copyText(buildFixedPrompt(p), "已复制固定四段式 Prompt");
       return;
     }
 
