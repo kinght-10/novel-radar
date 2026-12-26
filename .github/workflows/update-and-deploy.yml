@@ -1,0 +1,99 @@
+name: Update Novel Radar & Deploy Pages
+
+on:
+  push:
+    branches: ["main"]
+  schedule:
+    # 兜底定时抓取：北京时间 08:30 与 20:30 自动更新榜单、持久化历史并部署 Pages
+    - cron: "30 0 * * *"
+    - cron: "30 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "novel-radar-pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore permanent SQLite history from orphan data branch
+        run: |
+          mkdir -p data
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch origin data --depth=1
+            git show origin/data:novel_radar.db.gz > data/novel_radar.db.gz || true
+            if [ -s data/novel_radar.db.gz ]; then
+              gunzip -f data/novel_radar.db.gz
+              echo "Restored historical SQLite DB from data branch."
+            fi
+          else
+            echo "No data branch yet; initializing fresh SQLite history."
+          fi
+
+      - name: Validate & import Antigravity Cloud AI insights (ai/*.json)
+        run: |
+          if [ -d ai ]; then
+            python3 backend/scripts/import_ai_insights.py --ai-dir ai
+          fi
+
+      - name: Scrape live rankings and build sharded static site
+        run: |
+          python3 backend/scripts/build_static_site.py --scrape --output dist
+
+      - name: Persist updated SQLite history to permanent data branch
+        run: |
+          gzip -c data/novel_radar.db > /tmp/novel_radar.db.gz
+          cp dist/data/report.md /tmp/latest_report.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch origin data --depth=1
+            git worktree add -B data /tmp/data-branch origin/data
+          else
+            git worktree add --orphan -b data /tmp/data-branch
+          fi
+          cp /tmp/novel_radar.db.gz /tmp/data-branch/novel_radar.db.gz
+          cp /tmp/latest_report.md /tmp/data-branch/latest_report.md
+          cd /tmp/data-branch
+          git add novel_radar.db.gz latest_report.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(data): daily novel radar snapshot $(date -u +%Y-%m-%d)"
+            git push origin data
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Send daily webhook notification (optional)
+        env:
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          DINGTALK_WEBHOOK_URL: ${{ secrets.DINGTALK_WEBHOOK_URL }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOVEL_RADAR_SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          python3 backend/scripts/notify_webhook.py

@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>炼字雷达 · AI 驱动实时小说数据雷达与男频排行榜</title>
+  <meta name="description" content="AI 驱动实时小说数据雷达，精准追踪起点、番茄、七猫、纵横、刺猬猫等主流男频网文每日热书排名变化、题材风向、蓝海标签、单书拆解、前3章正文诊断与爆款选题灵感。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23F59E0B'/%3E%3Cstop offset='100%25' stop-color='%23EA580C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='36' height='36' rx='10' fill='url(%23g)'/%3E%3Ctext x='18' y='24' text-anchor='middle' font-size='18' font-weight='800' fill='%23fff' font-family='sans-serif'%3E%E7%82%BC%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Navigation -->
+  <header class="navbar" id="top-navbar">
+    <div class="container navbar-inner">
+      <div class="brand" id="brand-home" role="button" tabindex="0">
+        <div class="brand-mark" aria-hidden="true">炼</div>
+        <div class="brand-text">
+          <span class="brand-name">炼字雷达</span>
+          <span class="brand-sub">小说数据风向标 v2</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主视图切换">
+        <button class="nav-tab active" data-view="rankings" id="tab-rankings">实时热榜</button>
+        <button class="nav-tab" data-view="radar" id="tab-radar">风向雷达</button>
+        <button class="nav-tab" data-view="pitches" id="tab-pitches">选题工坊</button>
+      </nav>
+
+      <div class="navbar-actions">
+        <select id="date-select" class="date-select" aria-label="选择快照日期" title="切换历史快照日期"></select>
+        <div class="export-group">
+          <button class="btn btn-secondary" id="btn-export-toggle" aria-haspopup="true" aria-expanded="false">
+            导出报告 ▾
+          </button>
+          <div class="export-menu hidden" id="export-menu" role="menu">
+            <button class="export-item" id="btn-export-md" role="menuitem">预览 / 复制 Markdown 日报</button>
+            <button class="export-item" id="btn-export-csv" role="menuitem">下载 CSV 榜单表格 (Excel)</button>
+            <button class="export-item" id="btn-export-json" role="menuitem">下载 JSON 完整快照</button>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="btn-refresh">
+          <span id="refresh-label">立即刷新</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Hero + Live Platform Health -->
+    <section class="hero-section">
+      <div class="hero-top">
+        <div>
+          <h1 class="hero-title">AI 驱动实时小说数据雷达</h1>
+          <p class="hero-subtitle">
+            精准追踪每日热书变化 · 实时聚合起点、番茄、七猫、纵横、刺猬猫男频公开榜单，洞察蓝海标签、连霸走势、掉榜预警与前三章写作基因
+          </p>
+        </div>
+        <div class="mode-meta" id="mode-meta">
+          <span class="meta-chip" id="scrape-time-chip">数据加载中...</span>
+        </div>
+      </div>
+
+      <!-- Platform Health Strip -->
+      <div class="health-strip" id="platform-health-strip" aria-label="平台数据源连通状态"></div>
+
+      <!-- High-Contrast Dark Charcoal Command Strip -->
+      <div class="radar-command-strip" id="kpi-strip">
+        <div class="kpi-tile">
+          <div class="kpi-label">今日监控在榜热书</div>
+          <div class="kpi-value" id="kpi-total-books">--</div>
+          <div class="kpi-note" id="kpi-total-entries">跨平台榜单记录 -- 条</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-label">异动黑马 / 掉榜监测</div>
+          <div class="kpi-value accent-emerald" id="kpi-movers">--</div>
+          <div class="kpi-note" id="kpi-movers-note">上升 / 新上榜 / 掉榜追踪</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-label">当日领跑题材 / 第一标签</div>
+          <div class="kpi-value accent-amber" id="kpi-top-trend">--</div>
+          <div class="kpi-note" id="kpi-top-trope">热门卖点标签 --</div>
+        </div>
+        <div class="kpi-tile">
+          <div class="kpi-label">快照历史深度 / 星标盯盘</div>
+          <div class="kpi-value" id="kpi-history-days">--</div>
+          <div class="kpi-note" id="kpi-history-note">已星标 0 本竞品热书</div>
+        </div>
+      </div>
+
+      <!-- Daily AI Editorial Brief Strip -->
+      <div class="daily-brief-strip hidden" id="daily-brief-strip">
+        <div class="brief-badge" id="brief-engine-badge">AI 每日风向速递</div>
+        <div class="brief-content">
+          <div class="brief-headline" id="brief-headline">--</div>
+          <div class="brief-sub" id="brief-sub">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: LIVE RANKINGS -->
+    <section class="view-section" id="view-rankings">
+      <div class="panel filter-panel">
+        <div class="filter-row">
+          <span class="filter-label">男频平台</span>
+          <div class="pill-group" id="platform-pills"></div>
+        </div>
+
+        <div class="filter-row" id="board-row">
+          <span class="filter-label">细分榜单</span>
+          <div class="pill-group" id="board-pills"></div>
+        </div>
+
+        <div class="filter-row">
+          <span class="filter-label">题材频道</span>
+          <div class="pill-group" id="genre-pills"></div>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="signal-filters" id="signal-filters">
+            <button class="chip-btn active" data-signal="all">全部作品</button>
+            <button class="chip-btn" data-signal="starred" id="btn-filter-starred">★ 星标盯盘 (0)</button>
+            <button class="chip-btn" data-signal="mover">黑马 / 异动</button>
+            <button class="chip-btn" data-signal="multi">多榜霸屏</button>
+            <button class="chip-btn" data-signal="newbook">新书风口</button>
+          </div>
+
+          <div class="search-sort-group">
+            <div class="search-box">
+              <input type="search" id="search-input" placeholder="搜索书名、作者、标签或简介..." aria-label="搜索小说" />
+              <button class="search-clear hidden" id="search-clear" aria-label="清空搜索">×</button>
+            </div>
+            <select id="sort-select" class="sort-select" aria-label="排序方式">
+              <option value="rank">默认按榜单排名</option>
+              <option value="ai_score">按 AI 雷达潜力分</option>
+              <option value="delta">按今日涨幅优先</option>
+              <option value="streak">按连续霸榜天数</option>
+              <option value="heat">按实时热度数值</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="active-tag-bar hidden" id="active-tag-bar">
+          <span>当前按卖点标签筛选：</span>
+          <span class="active-tag-pill" id="active-tag-text"></span>
+          <button class="link-btn" id="clear-tag-btn">清除标签</button>
+        </div>
+      </div>
+
+      <div class="list-header">
+        <div class="list-summary" id="list-summary">正在加载实时榜单...</div>
+        <div class="list-hint">点击 ☆ 可加入个人竞品盯盘；点击书名或「AI 拆解」查看 7/30 日走势、五维拆书与前三章正文诊断</div>
+      </div>
+
+      <div class="panel ranking-panel">
+        <div class="ranking-table-wrap">
+          <table class="ranking-table" id="ranking-table">
+            <thead>
+              <tr>
+                <th class="col-rank">排名 / 异动</th>
+                <th class="col-book">作品与核心卖点</th>
+                <th class="col-genre">题材 / 平台</th>
+                <th class="col-heat">实时热度</th>
+                <th class="col-trend">排名走势</th>
+                <th class="col-score">AI 雷达分</th>
+                <th class="col-action">操作</th>
+              </tr>
+            </thead>
+            <tbody id="ranking-tbody">
+              <tr><td colspan="7" class="empty-cell">正在同步五大男频平台最新榜单数据...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: TREND & TROPE RADAR -->
+    <section class="view-section hidden" id="view-radar">
+      <div class="radar-grid-2">
+        <article class="panel card-block">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">热门题材占比与 7 日增速 Δ</h2>
+              <p class="card-desc">基于全平台在榜去重热书统计，实时识别起势题材与退潮赛道</p>
+            </div>
+          </div>
+          <div id="genre-chart-container" class="chart-box"></div>
+        </article>
+
+        <article class="panel card-block">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">飙升卖点 / 金手指标签雷达</h2>
+              <p class="card-desc">自动从实时热书标题与简介提炼高频元素，点击标签可反查对应热书</p>
+            </div>
+          </div>
+          <div id="trope-radar-list" class="trope-list"></div>
+        </article>
+      </div>
+
+      <!-- Blue-Ocean Tag Co-Occurrence Matrix -->
+      <article class="panel card-block mt-20">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">蓝海标签共现矩阵（高分 × 低供给机会雷达）</h2>
+            <p class="card-desc">计算两两标签共现的在榜供给量与平均 AI 雷达分，定位竞争尚小但转化强劲的新书蓝海切口</p>
+          </div>
+        </div>
+        <div id="blue-ocean-grid" class="blue-ocean-grid"></div>
+      </article>
+
+      <article class="panel card-block mt-20">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">五大男频平台题材偏好对比矩阵</h2>
+            <p class="card-desc">横向对比各平台在榜作品的 8 大题材集中度（%），辅助创作者精准选站投稿</p>
+          </div>
+        </div>
+        <div class="matrix-wrap" id="platform-matrix-wrap"></div>
+      </article>
+
+      <div class="radar-grid-3 mt-20">
+        <article class="panel card-block">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">多榜霸屏强穿透作品</h2>
+              <p class="card-desc">同时登上同平台 2 个及以上榜单的头部爆款</p>
+            </div>
+          </div>
+          <div id="dominators-list" class="spotlight-list"></div>
+        </article>
+
+        <article class="panel card-block">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">今日黑马与新书异动焦点</h2>
+              <p class="card-desc">综合日涨幅 Δ、新晋入榜与新书榜前排势能筛选</p>
+            </div>
+          </div>
+          <div id="darkhorses-list" class="spotlight-list"></div>
+        </article>
+
+        <article class="panel card-block">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">今日掉榜监测（昨日在榜跌出）</h2>
+              <p class="card-desc">追踪昨日在榜、今日跌出榜单的作品，观察题材留存与后劲</p>
+            </div>
+          </div>
+          <div id="dropped-list" class="spotlight-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- VIEW 3: AI STORY PITCH LAB + 3-CHAPTER X-RAY -->
+    <section class="view-section hidden" id="view-pitches">
+      <section class="pitch-studio">
+        <div class="pitch-studio-head">
+          <div>
+            <h2 class="studio-title">AI 爆款融合选题生成器</h2>
+            <p class="studio-desc">选择目标男频平台、主赛道与 2–3 个今日风向标签，即时生成差异化脑洞公式、前三章钩子与 AI 创作大纲提示词</p>
+          </div>
+        </div>
+
+        <div class="studio-controls">
+          <div class="control-group">
+            <label for="studio-platform">目标平台</label>
+            <select id="studio-platform">
+              <option value="qidian">起点中文网（付费精品向）</option>
+              <option value="fanqie">番茄小说（免费脑洞向）</option>
+              <option value="qimao">七猫中文网（强爽情绪向）</option>
+              <option value="zongheng">纵横中文网（传统热血向）</option>
+              <option value="ciweimao">刺猬猫（轻小说二次元向）</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="studio-genre">核心题材</label>
+            <select id="studio-genre">
+              <option value="玄幻奇幻">玄幻奇幻</option>
+              <option value="仙侠武侠">仙侠武侠</option>
+              <option value="都市现言">都市现言</option>
+              <option value="历史军事">历史军事</option>
+              <option value="科幻末世">科幻末世</option>
+              <option value="悬疑灵异">悬疑灵异</option>
+              <option value="游戏体育">游戏体育</option>
+              <option value="轻小说衍生">轻小说衍生</option>
+            </select>
+          </div>
+
+          <div class="control-group control-tags">
+            <label>叠加今日风向标签（点选 2–3 个）</label>
+            <div class="studio-tag-picker" id="studio-tag-picker"></div>
+          </div>
+
+          <div class="control-action">
+            <button class="btn btn-primary btn-lg" id="btn-generate-pitch">生成定制选题 →</button>
+          </div>
+        </div>
+
+        <div class="custom-pitch-output hidden" id="custom-pitch-output"></div>
+      </section>
+
+      <!-- Standalone Golden 3-Chapter X-Ray Lab -->
+      <article class="panel card-block mt-20">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">黄金前三章正文 X-Ray 拆书诊断器</h2>
+            <p class="card-desc">粘贴任意热书或您自己新书稿的前 1–3 章正文，自动量化诊断开篇 300 字冲突密度、金手指亮挂字数位、手机端段落易读性、对话占比与断章钩子强度</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-fill-sample-chapter">填入示范开篇样章</button>
+        </div>
+        <textarea id="standalone-chapter-input" class="chapter-textarea" rows="5" placeholder="在此粘贴小说第 1–3 章正文（建议 300–6000 字），点击下方开始 X-Ray 结构化拆书..."></textarea>
+        <div class="chapter-tool-bar">
+          <span class="chapter-char-hint" id="standalone-chapter-count">当前字数：0 字</span>
+          <button class="btn btn-primary" id="btn-run-standalone-xray">开始前三章 X-Ray 诊断</button>
+        </div>
+        <div id="standalone-xray-result" class="xray-result hidden"></div>
+      </article>
+
+      <div class="list-header mt-24">
+        <div class="list-summary">基于今日实况蓝海共现矩阵动态生成的 6 大高机会选题</div>
+        <div class="list-hint">每日随实时榜单供给与均分自动演化，点击对标热书可直达单书 AI 拆解抽屉</div>
+      </div>
+
+      <div class="pitches-grid" id="pitches-grid"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>炼字雷达 v2</strong> · AI 驱动实时小说数据雷达（起点 / 番茄 / 七猫 / 纵横 / 刺猬猫男频全栈追踪）
+      </div>
+      <div class="footer-note">支持 Git data 分支永久留存历史快照、多渠道 Webhook 每日日报推送、分片懒加载与本地 FastAPI 自托管</div>
+    </div>
+  </footer>
+
+  <!-- Slide-Over Single-Book AI Breakdown Drawer -->
+  <div class="drawer-backdrop hidden" id="drawer-backdrop" aria-hidden="true"></div>
+  <aside class="book-drawer hidden" id="book-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-book-title">
+    <div class="drawer-header">
+      <div class="drawer-title-group">
+        <span class="drawer-kicker" id="drawer-platform-badge">AI 单书深度拆解</span>
+        <h2 class="drawer-title" id="drawer-book-title">--</h2>
+      </div>
+      <button class="icon-close-btn" id="drawer-close" aria-label="关闭拆解面板">×</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- Markdown Report Preview Modal -->
+  <div class="modal-backdrop hidden" id="report-modal-backdrop">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+      <div class="modal-head">
+        <h3 id="report-modal-title">每日热书数据雷达 Markdown 简报</h3>
+        <div class="modal-head-actions">
+          <button class="btn btn-primary btn-sm" id="btn-copy-md">一键复制全文</button>
+          <button class="btn btn-secondary btn-sm" id="btn-download-md">下载 .md</button>
+          <button class="icon-close-btn" id="report-modal-close" aria-label="关闭弹窗">×</button>
+        </div>
+      </div>
+      <pre class="modal-pre" id="report-md-content"></pre>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/api.js"></script>
+  <script src="./js/charts.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
