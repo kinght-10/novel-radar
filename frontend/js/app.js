@@ -62,6 +62,8 @@
     studioTags: [],
     activeBookUid: null,
     watchlist: loadWatchlist(),
+    calendarYear: null,
+    calendarMonth: null, // 0-indexed (0..11)
   };
 
   const els = {
@@ -71,7 +73,15 @@
       radar: document.getElementById("view-radar"),
       pitches: document.getElementById("view-pitches"),
     },
-    dateSelect: document.getElementById("date-select"),
+    calendarPicker: document.getElementById("calendar-picker"),
+    datePickerTrigger: document.getElementById("date-picker-trigger"),
+    datePickerLabel: document.getElementById("date-picker-label"),
+    calendarPopover: document.getElementById("calendar-popover"),
+    calPrevMonth: document.getElementById("cal-prev-month"),
+    calNextMonth: document.getElementById("cal-next-month"),
+    calMonthTitle: document.getElementById("cal-month-title"),
+    calGrid: document.getElementById("cal-grid"),
+    calJumpLatest: document.getElementById("cal-jump-latest"),
     btnRefresh: document.getElementById("btn-refresh"),
     refreshLabel: document.getElementById("refresh-label"),
     btnExportToggle: document.getElementById("btn-export-toggle"),
@@ -218,6 +228,67 @@
     renderPitchView();
   }
 
+  function parseIsoDateParts(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) {
+      const now = new Date();
+      return { year: now.getFullYear(), month: now.getMonth(), day: now.getDate() };
+    }
+    return { year: Number(m[1]), month: Number(m[2]) - 1, day: Number(m[3]) };
+  }
+
+  function formatIsoDate(year, monthIndex, day) {
+    return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+
+  function renderCalendarPicker() {
+    if (!state.payload) return;
+    const { meta } = state.payload;
+    const activeDate = meta.snapshot_date;
+    const availableList = meta.available_dates && meta.available_dates.length ? meta.available_dates : [activeDate];
+    const availableSet = new Set(availableList);
+
+    els.datePickerLabel.textContent = activeDate;
+
+    if (state.calendarYear === null || state.calendarMonth === null) {
+      const parts = parseIsoDateParts(activeDate);
+      state.calendarYear = parts.year;
+      state.calendarMonth = parts.month;
+    }
+
+    const year = state.calendarYear;
+    const month = state.calendarMonth;
+    els.calMonthTitle.textContent = `${year}年 ${month + 1}月`;
+
+    const firstWeekday = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < firstWeekday; i++) {
+      cells.push(`<span class="cal-day empty" aria-hidden="true"></span>`);
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = formatIsoDate(year, month, day);
+      const hasSnapshot = availableSet.has(iso);
+      const isSelected = iso === activeDate;
+      if (hasSnapshot) {
+        cells.push(
+          `<button type="button" class="cal-day available ${isSelected ? "selected" : ""}" data-cal-date="${iso}" title="${iso}（有快照，点击切换）">${day}</button>`
+        );
+      } else {
+        cells.push(
+          `<button type="button" class="cal-day unavailable" disabled title="${iso}（无快照数据）">${day}</button>`
+        );
+      }
+    }
+    els.calGrid.innerHTML = cells.join("");
+  }
+
+  function closeCalendarPopover() {
+    els.calendarPopover.classList.add("hidden");
+    els.datePickerTrigger.setAttribute("aria-expanded", "false");
+  }
+
   function renderHeaderAndKpis() {
     const { meta, kpis, platforms, daily_brief } = state.payload;
     const modeLabel = RadarAPI.getMode() === "dynamic" ? "实时后端模式" : "分片静态快照";
@@ -225,10 +296,10 @@
     els.scrapeTimeChip.textContent = `${modeLabel} · 快照 ${meta.snapshot_date} · 更新 ${timeStr}`;
     els.refreshLabel.textContent = RadarAPI.getMode() === "static" ? "定时自动更新" : "立即刷新";
 
-    const dates = meta.available_dates || [meta.snapshot_date];
-    els.dateSelect.innerHTML = dates
-      .map((d) => `<option value="${esc(d)}" ${d === meta.snapshot_date ? "selected" : ""}>快照 ${esc(d)}</option>`)
-      .join("");
+    const parts = parseIsoDateParts(meta.snapshot_date);
+    state.calendarYear = parts.year;
+    state.calendarMonth = parts.month;
+    renderCalendarPicker();
 
     const health = meta.platform_health || {};
     els.healthStrip.innerHTML = (platforms || [])
@@ -875,7 +946,62 @@
   // Event Bindings
   els.tabs.forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
   document.getElementById("brand-home").addEventListener("click", () => switchView("rankings"));
-  els.dateSelect.addEventListener("change", (e) => loadData(e.target.value));
+
+  // Snapshot Calendar Popover Interactions
+  els.datePickerTrigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    els.exportMenu.classList.add("hidden");
+    const isHidden = els.calendarPopover.classList.toggle("hidden");
+    els.datePickerTrigger.setAttribute("aria-expanded", String(!isHidden));
+    if (!isHidden) renderCalendarPicker();
+  });
+
+  els.calendarPopover.addEventListener("click", (e) => e.stopPropagation());
+
+  els.calPrevMonth.addEventListener("click", () => {
+    if (state.calendarMonth === 0) {
+      state.calendarYear -= 1;
+      state.calendarMonth = 11;
+    } else {
+      state.calendarMonth -= 1;
+    }
+    renderCalendarPicker();
+  });
+
+  els.calNextMonth.addEventListener("click", () => {
+    if (state.calendarMonth === 11) {
+      state.calendarYear += 1;
+      state.calendarMonth = 0;
+    } else {
+      state.calendarMonth += 1;
+    }
+    renderCalendarPicker();
+  });
+
+  els.calGrid.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-cal-date]");
+    if (!btn) return;
+    const chosenDate = btn.dataset.calDate;
+    closeCalendarPopover();
+    if (chosenDate && chosenDate !== state.payload?.meta?.snapshot_date) {
+      loadData(chosenDate);
+    }
+  });
+
+  els.calJumpLatest.addEventListener("click", () => {
+    const latest = state.payload?.meta?.available_dates?.[0];
+    closeCalendarPopover();
+    if (latest) {
+      const parts = parseIsoDateParts(latest);
+      state.calendarYear = parts.year;
+      state.calendarMonth = parts.month;
+      if (latest !== state.payload?.meta?.snapshot_date) {
+        loadData(latest);
+      } else {
+        renderCalendarPicker();
+      }
+    }
+  });
 
   els.btnRefresh.addEventListener("click", async () => {
     if (RadarAPI.getMode() === "static") {
@@ -899,10 +1025,14 @@
   // Export Menu
   els.btnExportToggle.addEventListener("click", (e) => {
     e.stopPropagation();
+    closeCalendarPopover();
     const isHidden = els.exportMenu.classList.toggle("hidden");
     els.btnExportToggle.setAttribute("aria-expanded", String(!isHidden));
   });
-  document.addEventListener("click", () => els.exportMenu.classList.add("hidden"));
+  document.addEventListener("click", () => {
+    els.exportMenu.classList.add("hidden");
+    closeCalendarPopover();
+  });
 
   els.btnExportMd.addEventListener("click", () => {
     if (!state.payload) return;
@@ -1186,6 +1316,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeBookDrawer();
+      closeCalendarPopover();
       els.reportModalBackdrop.classList.add("hidden");
     }
   });
